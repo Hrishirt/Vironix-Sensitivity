@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Data & artifacts (large, regenerable)
+data/raw/
+data/interim/
+data/processed/
+artifacts/
+*.pkl
+*.joblib
+*.pt
+*.npz
+
+# Env / secrets
+.env
+*.local
+
+# OS / editor
+.DS_Store
+.ipynb_checkpoints/
+.idea/
+.vscode/
+
+# Test / coverage
+.pytest_cache/
+.coverage
+htmlcov/

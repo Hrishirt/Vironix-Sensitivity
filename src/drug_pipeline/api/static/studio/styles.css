@@ -1,0 +1,53 @@
+:root {
+  --bg0: #070b16;
+  --bg1: #0b1020;
+  --glass: rgba(18, 26, 48, 0.72);
+}
+
+html, body, #root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 700px at 85% -5%, rgba(0, 212, 255, 0.08), transparent 55%),
+    radial-gradient(900px 500px at 10% 0%, rgba(45, 224, 176, 0.06), transparent 50%),
+    linear-gradient(180deg, var(--bg0), var(--bg1));
+  font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+}
+
+.font-display {
+  font-family: "Instrument Sans", "DM Sans", system-ui, sans-serif;
+}
+
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 18px 50px -30px rgba(0, 0, 0, 0.65);
+}
+
+.fade-up {
+  animation: fadeUp 0.45s ease both;
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.bar {
+  animation: growBar 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes growBar {
+  from { transform: translateY(-50%) scaleX(0); opacity: 0.4; }
+  to   { transform: translateY(-50%) scaleX(1); opacity: 1; }
+}
+
+.ddscroll::-webkit-scrollbar { width: 8px; }
+.ddscroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}

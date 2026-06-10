@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OncoSensitivity — Drug Sensitivity Predictor</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #121a30;
+    --panel-2: #18233f;
+    --line: #243150;
+    --text: #e7ecf5;
+    --muted: #93a0bd;
+    --accent: #4f8cff;
+    --accent-2: #19c6a6;
+    --sensitive: #18b894;
+    --resistant: #ff5d6c;
+    --pos: #ff7a85;   /* raises lnIC50 -> more resistant */
+    --neg: #2fd3b0;   /* lowers lnIC50 -> more sensitive */
+    --radius: 14px;
+    --shadow: 0 10px 30px rgba(0,0,0,.35);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(1200px 600px at 80% -10%, #16224a 0%, var(--bg) 55%);
+    color: var(--text); min-height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 32px; border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(6px);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 11px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; font-weight: 800; color: #06122a; font-size: 20px;
+    box-shadow: var(--shadow);
+  }
+  .brand h1 { font-size: 18px; margin: 0; letter-spacing: .2px; }
+  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+  .status { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #5b6b8a; }
+  .dot.ok { background: var(--sensitive); box-shadow: 0 0 10px var(--sensitive); }
+  .dot.bad { background: var(--resistant); box-shadow: 0 0 10px var(--resistant); }
+
+  main {
+    display: grid; grid-template-columns: 380px 1fr; gap: 22px;
+    max-width: 1180px; margin: 28px auto; padding: 0 24px;
+  }
+  @media (max-width: 900px){ main { grid-template-columns: 1fr; } }
+
+  .card {
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .card .hd { padding: 16px 18px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+  .card .bd { padding: 18px; }
+
+  label { display: block; font-size: 12.5px; color: var(--muted); margin: 14px 0 6px; }
+  input, select, textarea {
+    width: 100%; background: #0e1730; color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font-size: 13.5px;
+    outline: none; transition: border .15s, box-shadow .15s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,140,255,.18); }
+  textarea { resize: vertical; min-height: 64px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  select[size] { padding: 4px; overflow-y: auto; }
+  select[size] option { padding: 7px 9px; border-radius: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  select[size] option:checked { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #06122a; font-weight: 700; }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+
+  .seg { display: flex; background: #0e1730; border: 1px solid var(--line); border-radius: 10px; padding: 4px; gap: 4px; }
+  .seg button {
+    flex: 1; background: transparent; color: var(--muted); border: 0; padding: 8px; border-radius: 7px;
+    cursor: pointer; font-size: 13px; font-weight: 600;
+  }
+  .seg button.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #06122a; }
+
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+  .check input { width: auto; }
+
+  .btn {
+    margin-top: 18px; width: 100%; padding: 13px; border: 0; border-radius: 11px; cursor: pointer;
+    font-weight: 700; font-size: 14px; color: #06122a;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 8px 20px rgba(79,140,255,.25);
+  }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+
+  /* results */
+  .placeholder { color: var(--muted); text-align: center; padding: 60px 20px; }
+  .placeholder svg { opacity: .35; }
+
+  .result-top { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+  @media (max-width: 600px){ .result-top { grid-template-columns: 1fr; } }
+  .metric {
+    background: #0e1730; border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+  }
+  .metric .k { font-size: 12px; color: var(--muted); }
+  .metric .v { font-size: 30px; font-weight: 800; margin-top: 4px; }
+  .metric .sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px;
+    font-weight: 800; font-size: 13px; letter-spacing: .3px;
+  }
+  .badge.sensitive { background: rgba(24,184,148,.15); color: var(--sensitive); border: 1px solid rgba(24,184,148,.4); }
+  .badge.resistant { background: rgba(255,93,108,.13); color: var(--resistant); border: 1px solid rgba(255,93,108,.4); }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+  @media (max-width: 700px){ .grid2 { grid-template-columns: 1fr; } }
+  .sect-title { font-size: 13px; font-weight: 700; margin: 0 0 10px; }
+  .sect-title small { color: var(--muted); font-weight: 500; }
+
+  .bar-row { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; margin: 7px 0; font-size: 12px; }
+  .bar-row .name { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, monospace; }
+  .track { position: relative; height: 16px; background: #0e1730; border-radius: 6px; border: 1px solid var(--line); }
+  .mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--line); }
+  .fill { position: absolute; top: 1px; bottom: 1px; border-radius: 4px; }
+  .fill.pos { background: linear-gradient(90deg, rgba(255,122,133,.6), var(--pos)); left: 50%; }
+  .fill.neg { background: linear-gradient(270deg, rgba(47,211,176,.6), var(--neg)); right: 50%; }
+
+  .summary {
+    margin-top: 18px; background: #0e1730; border: 1px solid var(--line); border-left: 3px solid var(--accent-2);
+    border-radius: 10px; padding: 15px 16px; line-height: 1.55; font-size: 13.5px; color: #d6deef;
+  }
+  .summary .lab { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent-2); margin-bottom: 7px; font-weight: 700; }
+  .legend { display: flex; gap: 16px; font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+  .err { color: var(--resistant); background: rgba(255,93,108,.1); border: 1px solid rgba(255,93,108,.3); padding: 12px; border-radius: 10px; font-size: 13px; }
+  .spin { width: 18px; height: 18px; border: 2px solid rgba(6,18,42,.3); border-top-color: #06122a; border-radius: 50%; display: inline-block; animation: sp .7s linear infinite; vertical-align: -3px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .footnote { color: var(--muted); font-size: 11px; margin-top: 16px; text-align: center; }
+  #modeBanner { max-width: 1180px; margin: 14px auto 0; padding: 9px 16px; border-radius: 10px; font-size: 12.5px; }
+  #modeBanner.real { background: rgba(24,184,148,.12); border: 1px solid rgba(24,184,148,.35); color: #9be8d3; }
+  #modeBanner.synthetic { background: rgba(255,176,32,.12); border: 1px solid rgba(255,176,32,.4); color: #ffd98a; }
+  .pathway-chip { display:inline-block; background:#0e1730; border:1px solid var(--line); color:var(--accent-2); padding:3px 9px; border-radius:999px; font-size:11.5px; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">Rx</div>
+    <div>
+      <h1>OncoSensitivity</h1>
+      <p>Cancer cell-line drug sensitivity — GDSC2 · PCA + Morgan FP · GBM/MLP · SHAP · LLM</p>
+    </div>
+  </div>
+  <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">connecting…</span></div>
+</header>
+<div id="modeBanner" style="display:none;"></div>
+
+<main>
+  <!-- INPUT -->
+  <section class="card">
+    <div class="hd">Query</div>
+    <div class="bd">
+      <label>Cancer cell line <small id="cellCount" style="color:var(--muted)"></small></label>
+      <input id="cellSearch" placeholder="Search cell lines… (e.g. MCF7 / CL-00)" autocomplete="off" style="margin-bottom:8px;" />
+      <select id="cellLine" size="6"></select>
+
+      <label>Drug preset (optional — fills SMILES)</label>
+      <select id="drugPreset"><option value="">— choose a drug —</option></select>
+
+      <label>Drug name</label>
+      <input id="drugName" placeholder="e.g. Erlotinib" />
+
+      <label>SMILES</label>
+      <textarea id="smiles" placeholder="COc1cc2ncnc(Nc3cccc(C#C)c3)c2cc1OCCOC"></textarea>
+
+      <label>Model</label>
+      <div class="seg" id="modelSeg">
+        <button data-m="gbm" class="active">Gradient Boosting</button>
+        <button data-m="mlp">PyTorch MLP</button>
+      </div>
+
+      <div class="row" style="margin-top:14px;">
+        <div>
+          <label>Top SHAP features</label>
+          <input id="topK" type="number" min="1" max="25" value="8" />
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <div class="check"><input id="summary" type="checkbox" checked /><span>LLM summary</span></div>
+        </div>
+      </div>
+
+      <button class="btn" id="predictBtn">Predict sensitivity</button>
+    </div>
+  </section>
+
+  <!-- RESULT -->
+  <section class="card">
+    <div class="hd">Prediction</div>
+    <div class="bd" id="result">
+      <div class="placeholder">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+          <path d="M10 2v6.6l-5 8.6A2 2 0 0 0 6.7 20h10.6a2 2 0 0 0 1.7-2.8L14 8.6V2"/><path d="M8 2h8"/>
+        </svg>
+        <p>Enter a cell line and drug, then run a prediction.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let MODEL = "gbm";
+let ALL_CELL_LINES = [];
+
+function renderCellLines(list) {
+  const sel = $("cellLine");
+  const current = sel.value;
+  sel.innerHTML = list.map(n => `<option value="${n}">${n}</option>`).join("");
+  // Keep current selection if still present, else select the first match.
+  if (list.includes(current)) sel.value = current;
+  else if (list.length) sel.selectedIndex = 0;
+  $("cellCount").textContent = `(${list.length} of ${ALL_CELL_LINES.length})`;
+}
+
+// Filter the dropdown as the user types in the search box.
+document.addEventListener("input", (e) => {
+  if (e.target && e.target.id === "cellSearch") {
+    const q = e.target.value.trim().toLowerCase();
+    const filtered = q
+      ? ALL_CELL_LINES.filter(n => n.toLowerCase().includes(q))
+      : ALL_CELL_LINES;
+    renderCellLines(filtered);
+  }
+});
+
+$("modelSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  [...$("modelSeg").children].forEach(x => x.classList.remove("active"));
+  b.classList.add("active"); MODEL = b.dataset.m;
+});
+
+async function boot() {
+  try {
+    const h = await fetch("/health").then(r => r.json());
+    if (h.models_loaded) {
+      $("statusDot").className = "dot ok";
+      $("statusText").textContent = `ready · ${h.n_cell_lines} lines · ${h.n_drugs} drugs · ${h.n_features} features`;
+      const banner = $("modeBanner");
+      if (h.data_mode === "real") {
+        banner.className = "real"; banner.style.display = "block";
+        banner.innerHTML = "<b>Real GDSC2 data</b> — predictions use genuine cancer cell lines and gene-expression profiles from the Genomics of Drug Sensitivity in Cancer project.";
+      } else if (h.data_mode === "synthetic") {
+        banner.className = "synthetic"; banner.style.display = "block";
+        banner.innerHTML = "<b>Demo mode (synthetic data)</b> — cell lines (CL-####) and gene IDs are simulated. Retrain on real GDSC for genuine cell-line and gene names.";
+      }
+    } else {
+      $("statusDot").className = "dot bad";
+      $("statusText").textContent = "models not trained";
+    }
+    const cl = await fetch("/cell-lines?limit=5000").then(r => r.json());
+    ALL_CELL_LINES = cl.cell_lines;
+    renderCellLines(ALL_CELL_LINES);
+    if (ALL_CELL_LINES.length) $("cellLine").value = ALL_CELL_LINES[0];
+
+    const dr = await fetch("/drugs?limit=1000").then(r => r.json());
+    $("drugPreset").innerHTML += dr.drugs
+      .filter(d => d.smiles && String(d.smiles).toLowerCase() !== "nan")
+      .sort((a,b) => String(a.drug_name).localeCompare(String(b.drug_name)))
+      .map(d => {
+        const pw = d.target_pathway && String(d.target_pathway).toLowerCase() !== "nan" ? ` — ${d.target_pathway}` : "";
+        return `<option value="${encodeURIComponent(d.smiles)}" data-name="${d.drug_name||''}">${d.drug_name||('Drug '+d.drug_id)}${pw}</option>`;
+      })
+      .join("");
+  } catch (e) {
+    $("statusDot").className = "dot bad";
+    $("statusText").textContent = "API offline";
+  }
+}
+
+$("drugPreset").addEventListener("change", (e) => {
+  const opt = e.target.selectedOptions[0];
+  if (!opt || !opt.value) return;
+  $("smiles").value = decodeURIComponent(opt.value);
+  if (opt.dataset.name) $("drugName").value = opt.dataset.name;
+});
+
+function bar(item) {
+  const v = item.shap;
+  const cls = v >= 0 ? "pos" : "neg";
+  const w = Math.min(50, Math.abs(v) * 50 / MAXABS); // scale to half-track
+  const val = (item.value === null || item.value === undefined) ? "" : ` · x=${(+item.value).toFixed(0)}`;
+  return `<div class="bar-row">
+    <span class="name" title="${item.name}">${item.name}</span>
+    <div class="track"><div class="mid"></div><div class="fill ${cls}" style="width:${w}%"></div></div>
+  </div>`;
+}
+let MAXABS = 1;
+
+async function predict() {
+  const btn = $("predictBtn");
+  const body = {
+    cell_line: $("cellLine").value.trim(),
+    smiles: $("smiles").value.trim(),
+    model: MODEL,
+    drug_name: $("drugName").value.trim() || null,
+    include_summary: $("summary").checked,
+    top_k: Math.max(1, Math.min(25, +$("topK").value || 8)),
+  };
+  if (!body.cell_line || !body.smiles) {
+    $("result").innerHTML = `<div class="err">Please provide both a cell line and a SMILES string.</div>`;
+    return;
+  }
+  btn.disabled = true; btn.innerHTML = `<span class="spin"></span> Predicting…`;
+  try {
+    const r = await fetch("/predict", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || "Prediction failed");
+    render(data);
+  } catch (e) {
+    $("result").innerHTML = `<div class="err">${e.message}</div>`;
+  } finally {
+    btn.disabled = false; btn.textContent = "Predict sensitivity";
+  }
+}
+
+function render(d) {
+  const genes = d.top_genes || [];
+  const fps = d.top_drug_features || [];
+  MAXABS = Math.max(1e-6, ...genes.concat(fps).map(x => Math.abs(x.shap)));
+  const isSens = d.sensitivity === "sensitive";
+  const html = `
+    <div class="result-top">
+      <div class="metric">
+        <div class="k">Predicted IC50</div>
+        <div class="v">${d.predicted_ic50_um < 0.01 ? d.predicted_ic50_um.toExponential(2) : d.predicted_ic50_um.toFixed(3)} <span style="font-size:15px;color:var(--muted)">µM</span></div>
+        <div class="sub">ln(IC50) = ${d.predicted_ln_ic50.toFixed(3)} · threshold ${d.threshold_ln_ic50.toFixed(3)}</div>
+      </div>
+      <div class="metric" style="display:flex;flex-direction:column;justify-content:center;gap:8px;">
+        <div class="k">Classification</div>
+        <div><span class="badge ${d.sensitivity}">${isSens ? "● SENSITIVE" : "● RESISTANT"}</span></div>
+        <div class="sub">${d.drug_name ? d.drug_name + " · " : ""}${d.cell_line} · ${d.model.toUpperCase()}</div>
+        ${d.target_pathway ? `<div class="pathway-chip" title="Annotated drug target: ${d.target||'n/a'}">${d.target_pathway}</div>` : ""}
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div>
+        <p class="sect-title">Top gene drivers <small>(expression)</small></p>
+        ${genes.length ? genes.map(bar).join("") : '<div class="sub">none</div>'}
+      </div>
+      <div>
+        <p class="sect-title">Top drug-structure drivers <small>(Morgan bits)</small></p>
+        ${fps.length ? fps.map(bar).join("") : '<div class="sub">none</div>'}
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--neg)"></i>pushes toward sensitive (lower IC50)</span>
+      <span><i style="background:var(--pos)"></i>pushes toward resistant (higher IC50)</span>
+    </div>
+
+    ${d.summary ? `<div class="summary"><div class="lab">AI rationale</div>${d.summary}</div>` : ""}
+    <div class="footnote">Research demonstration · not medical advice.</div>
+  `;
+  $("result").innerHTML = html;
+}
+
+$("predictBtn").addEventListener("click", predict);
+boot();
+</script>
+</body>
+</html>
